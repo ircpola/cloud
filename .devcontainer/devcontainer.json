@@ -1,14 +1,23 @@
+
 {
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
   "features": {
     "ghcr.io/devcontainers/features/desktop-lite:1": {}
   },
   "forwardPorts": [
-    6080
+    6080,
+    11434,
+    22
   ],
   "portsAttributes": {
+    "22": {
+      "label": "shell"
+    },
     "6080": {
       "label": "desktop"
+    },
+    "11434": {
+      "label": "Ollama AI"
     }
   },
   "hostRequirements": {
