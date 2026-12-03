@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI Saya</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --text: var(--tg-theme-text-color, #1a1a1a);
+    --hint: var(--tg-theme-hint-color, #8a8a8a);
+    --card: var(--tg-theme-secondary-bg-color, #f2f2f2);
+    --btn: var(--tg-theme-button-color, #2481cc);
+    --btntext: var(--tg-theme-button-text-color, #fff);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, system-ui, sans-serif;
+         display: flex; flex-direction: column; }
+  header { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--card); align-items: center; }
+  select, button { font: inherit; border-radius: 10px; border: 0; padding: 8px 12px; }
+  select { flex: 1; background: var(--card); color: var(--text); min-width: 0; }
+  .ghost { background: var(--card); color: var(--text); }
+  #chat { flex: 1; overflow-y: auto; padding: 12px; }
+  .msg { margin-bottom: 14px; }
+  .role { font-size: 12px; color: var(--hint); margin-bottom: 3px; }
+  .user .body { background: var(--card); padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; }
+  .body { overflow-wrap: anywhere; }
+  .body p { margin: 0 0 8px; white-space: pre-wrap; }
+  pre { background: var(--card); padding: 10px; border-radius: 10px; overflow-x: auto; position: relative; margin: 6px 0; }
+  pre code { font: 13px/1.45 ui-monospace, Menlo, monospace; }
+  code.i { background: var(--card); padding: 1px 5px; border-radius: 5px; font: 13px ui-monospace, monospace; }
+  .copy { position: absolute; top: 6px; right: 6px; padding: 3px 8px; font-size: 12px; background: var(--bg); color: var(--text); }
+  .actions { margin-top: 4px; }
+  .actions button { font-size: 12px; padding: 3px 8px; background: transparent; color: var(--hint); }
+  footer { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--card); display: flex; gap: 8px; align-items: flex-end; }
+  textarea { flex: 1; resize: none; max-height: 160px; background: var(--card); color: var(--text);
+             border: 0; border-radius: 12px; padding: 10px 12px; font: inherit; }
+  #send { background: var(--btn); color: var(--btntext); }
+  .err { color: #d33; }
+</style>
+</head>
+<body>
+<header>
+  <select id="model"></select>
+  <button class="ghost" id="clear">Baru</button>
+</header>
+<div id="chat"></div>
+<footer>
+  <textarea id="input" rows="1" placeholder="Tanya apa-apa..."></textarea>
+  <button id="send">Hantar</button>
+</footer>
+
+<script>
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
+const $ = (id) => document.getElementById(id);
+const chat = $("chat"), input = $("input"), sendBtn = $("send"), modelSel = $("model");
+const headers = () => ({ "Content-Type": "application/json", Authorization: "tma " + (tg?.initData || "") });
+let history = [], busy = false, ctrl = null;
+
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+function render(text) {
+  // pisah blok kod ``` ```
+  return text.split(/```/).map((part, i) => {
+    if (i % 2 === 1) {
+      const code = part.replace(/^[^\n]*\n/, ""); // buang nama bahasa
+      return `<pre><button class="copy">Copy</button><code>${esc(code.replace(/\n$/, ""))}</code></pre>`;
+    }
+    return esc(part).split(/\n{2,}/).filter(Boolean).map((p) =>
+      "<p>" + p.replace(/`([^`\n]+)`/g, '<code class="i">$1</code>')
+               .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>") + "</p>").join("");
+  }).join("");
+}
+
+function addMsg(role, text) {
+  const d = document.createElement("div");
+  d.className = "msg " + role;
+  d.innerHTML = `<div class="role">${role === "user" ? "Awak" : modelSel.value}</div><div class="body"></div>`;
+  const body = d.querySelector(".body");
+  if (role === "user") body.textContent = text; else body.innerHTML = render(text);
+  chat.appendChild(d); chat.scrollTop = chat.scrollHeight;
+  return d;
+}
+
+function addActions(d, getText) {
+  const a = document.createElement("div"); a.className = "actions";
+  a.innerHTML = `<button>Copy jawapan</button>`;
+  a.firstChild.onclick = async (e) => { await navigator.clipboard.writeText(getText()); e.target.textContent = "Disalin"; };
+  d.appendChild(a);
+}
+
+chat.addEventListener("click", async (e) => {
+  if (e.target.classList.contains("copy")) {
+    await navigator.clipboard.writeText(e.target.nextElementSibling.textContent);
+    e.target.textContent = "Disalin"; setTimeout(() => (e.target.textContent = "Copy"), 1200);
+  }
+});
+
+async function loadModels() {
+  try {
+    const r = await fetch("/api/models", { headers: headers() });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    modelSel.innerHTML = j.models.map((m) => `<option>${m}</option>`).join("");
+    const saved = localStorage.getItem("model");
+    if (saved && j.models.includes(saved)) modelSel.value = saved;
+  } catch (e) { addMsg("assistant", "Ralat: " + e.message).querySelector(".body").classList.add("err"); }
+}
+modelSel.onchange = () => localStorage.setItem("model", modelSel.value);
+
+async function send() {
+  if (busy) { ctrl?.abort(); return; }
+  const text = input.value.trim(); if (!text) return;
+  input.value = ""; input.style.height = "auto";
+  history.push({ role: "user", content: text }); addMsg("user", text);
+  const d = addMsg("assistant", ""), body = d.querySelector(".body");
+  let out = ""; busy = true; sendBtn.textContent = "Stop"; ctrl = new AbortController();
+  try {
+    const r = await fetch("/api/chat", { method: "POST", headers: headers(), signal: ctrl.signal,
+      body: JSON.stringify({ model: modelSel.value, messages: history }) });
+    if (!r.ok) throw new Error((await r.json()).error || r.status);
+    const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+    while (true) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split("\n"); buf = lines.pop();
+      for (const l of lines) {
+        if (!l.trim()) continue;
+        const j = JSON.parse(l);
+        if (j.message?.content) { out += j.message.content; body.innerHTML = render(out); chat.scrollTop = chat.scrollHeight; }
+      }
+    }
+  } catch (e) {
+    if (e.name !== "AbortError") { body.innerHTML += `<p class="err">Ralat: ${esc(e.message)}</p>`; }
+  }
+  if (out) { history.push({ role: "assistant", content: out }); addActions(d, () => out); }
+  busy = false; sendBtn.textContent = "Hantar";
+}
+
+sendBtn.onclick = send;
+input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
+$("clear").onclick = () => { history = []; chat.innerHTML = ""; };
+loadModels();
+</script>
+</body>
+</html>

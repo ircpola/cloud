@@ -1,0 +1,29 @@
+# Ollama models - jangan upload ke GitHub
+.ollama/
+**/.ollama/
+
+# Environment dan secret
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+
+# Node.js
+node_modules/
+**/node_modules/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Backup archives
+*.tar
+*.tar.gz
+*.zip
+
+# Temporary files
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db

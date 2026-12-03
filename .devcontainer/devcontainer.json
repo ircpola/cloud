@@ -1,25 +1,32 @@
-
 {
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
   "features": {
     "ghcr.io/devcontainers/features/desktop-lite:1": {}
   },
   "forwardPorts": [
+    3000,
     6080,
-    11434,
-    22
+    6081,
+    11434
   ],
   "portsAttributes": {
     "22": {
       "label": "shell"
     },
+    "3000": {
+      "label": "CloudAI Telegram"
+    },
     "6080": {
-      "label": "desktop"
+      "label": "Fluxbox Desktop"
+    },
+    "6081": {
+      "label": "XFCE Desktop"
     },
     "11434": {
       "label": "Ollama AI"
     }
   },
+  "postStartCommand": "bash .devcontainer/scripts/start-xfce.sh",
   "hostRequirements": {
     "cpus": 4
   }
